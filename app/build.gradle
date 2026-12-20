@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
 }
 
 android {
@@ -10,11 +11,32 @@ android {
         applicationId 'com.rekans.passwordgenerator'
         minSdk 23
         targetSdk 36
-        versionCode 1
-        versionName '1.0.0'
+        versionCode 4
+        versionName '1.2.0'
+    }
+
+    buildFeatures {
+        // Kotlin-only project: no legacy view binding or Compose needed.
+        buildConfig false
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += 'src/main/kotlin'
+        }
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 }
 
 dependencies {
     implementation 'androidx.biometric:biometric:1.1.0'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.2.10'
 }

@@ -1,11 +1,11 @@
 # rEKANS Password Generator
 
 A small Android application that generates random passwords locally on the device.
-The whole interface is built in Java code in `MainActivity.java`; there are no XML layout files.
+The whole interface is built in Kotlin in `MainActivity.kt`; there are no XML layout files.
 
 ## Features
 
-Verified from `app/src/main/java/com/rekans/passwordgenerator/MainActivity.java`:
+Verified from `app/src/main/kotlin/com/rekans/passwordgenerator/MainActivity.kt`:
 
 - Launch splash screen followed by a welcome screen with a **GET STARTED** button.
 - Password length selector using a `SeekBar`. The value shown is `progress + 4`, so the
@@ -20,8 +20,16 @@ Verified from `app/src/main/java/com/rekans/passwordgenerator/MainActivity.java`
 - Generation uses `java.security.SecureRandom`. When a group is selected, at least one
   character from that group is added, the remaining characters are filled from the
   combined pool, and the result is shuffled.
-- A strength hint is shown: passwords of 16 characters or more show
-  "Long password • harder to guess"; shorter ones suggest using 16+ characters.
+- A strength checker scores the generated password from its length and character-pool
+  size (bits of entropy), then shows **Weak / Medium / Strong** with a matching colour,
+  a progress bar and a dynamic badge. Passwords that use only one character group are
+  never rated **Strong**.
+- **Exclude similar characters** removes `O 0 I l 1` from the generated pools.
+- **Check a password** screen scores a password the user types: it estimates the
+  alphabet size, computes bits of entropy, downgrades repeated or digit-padded input,
+  and shows **Very weak / Weak / Fair / Good / Strong** together with a 4-segment
+  meter, estimated crack time at 10 billion guesses per second, and a "what to
+  improve" checklist. Nothing is saved, logged or sent.
 - **Show / Hide** masks or reveals the password with bullet characters.
 - **Copy** places the password on the Android clipboard and confirms with a toast.
 - Overflow menu with **About**, **Developer**, **Contact developer** and **Privacy** entries.
@@ -29,7 +37,7 @@ Verified from `app/src/main/java/com/rekans/passwordgenerator/MainActivity.java`
 
 The manifest declares no `INTERNET`, storage or location permissions, and sets
 `android:allowBackup="false"`. `app/build.gradle` declares `androidx.biometric:biometric`,
-but the current `MainActivity.java` does not call any biometric API; this README does not
+but the current `MainActivity.kt` does not call any biometric API; this README does not
 claim a biometric lock.
 
 ## Requirements
@@ -109,10 +117,10 @@ Password-Generator/
 ├── settings.gradle           # Repositories, root project name, :app module
 ├── update_rekans.py          # Local source-update helper (not needed for builds)
 └── app/
-    ├── build.gradle          # App plugin, SDK levels, app id, Biometric dependency
+    ├── build.gradle          # App + Kotlin plugins, SDK levels, app id
     └── src/main/
         ├── AndroidManifest.xml
-        ├── java/com/rekans/passwordgenerator/MainActivity.java
+        ├── kotlin/com/rekans/passwordgenerator/MainActivity.kt
         └── res/drawable-nodpi/
             ├── ic_launcher.png
             └── password_generator_logo.png
