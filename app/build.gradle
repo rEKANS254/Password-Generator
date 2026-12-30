@@ -1,7 +1,28 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
 }
+
+// Release signing credentials come from local Gradle properties (e.g.
+// ~/.gradle/gradle.properties outside the Git repository) or environment
+// variables. Never hardcode passwords here.
+def releaseCredential = { String name ->
+    def prop = project.findProperty(name)
+    if (prop != null && prop.toString().trim().length() > 0) {
+        return prop.toString()
+    }
+    def env = System.getenv(name)
+    return (env != null && env.trim().length() > 0) ? env.trim() : null
+}
+
+def releaseStoreFilePath = releaseCredential('PG_RELEASE_STORE_FILE') ?:
+        "${System.getProperty('user.home')}/.android/password-generator-release.jks"
+def releaseStorePassword = releaseCredential('PG_RELEASE_STORE_PASSWORD')
+def releaseKeyAlias = releaseCredential('PG_RELEASE_KEY_ALIAS')
+def releaseKeyPassword = releaseCredential('PG_RELEASE_KEY_PASSWORD')
+def releaseSigningReady = releaseStorePassword != null &&
+        releaseKeyAlias != null &&
+        releaseKeyPassword != null &&
+        new File(releaseStoreFilePath).isFile()
 
 android {
     namespace 'com.rekans.passwordgenerator'
@@ -11,8 +32,8 @@ android {
         applicationId 'com.rekans.passwordgenerator'
         minSdk 23
         targetSdk 36
-        versionCode 4
-        versionName '1.2.0'
+        versionCode 5
+        versionName '1.2.1'
     }
 
     buildFeatures {
@@ -26,13 +47,36 @@ android {
         }
     }
 
-    kotlinOptions {
-        jvmTarget = '17'
-    }
-
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        release {
+            if (releaseSigningReady) {
+                storeFile file(releaseStoreFilePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (releaseSigningReady) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+// AGP 9 built-in Kotlin configuration (Kotlin 2.2.10 bundled with AGP).
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 

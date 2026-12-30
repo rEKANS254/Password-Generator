@@ -3,8 +3,9 @@
     <application
         android:allowBackup="false"
         android:label="Password Generator"
-        android:icon="@drawable/ic_launcher"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/AppTheme"
         android:supportsRtl="true">
 
         <activity

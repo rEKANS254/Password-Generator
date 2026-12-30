@@ -1,6 +1,5 @@
 package com.rekans.passwordgenerator
 
-import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
@@ -8,16 +7,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -25,6 +21,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.CheckBox
@@ -40,6 +37,8 @@ import android.widget.TextView
 import android.widget.Toast
 import java.security.SecureRandom
 import java.util.Locale
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
 
@@ -49,10 +48,16 @@ class MainActivity : Activity() {
     private val RED = Color.rgb(232, 23, 77)      // #E8174D primary red
     private val BORDER = Color.rgb(232, 23, 77)   // #E8174D card borders
     private val bg = Color.rgb(14, 5, 5)          // #0e0505 deep dark red-black
+    private val splashBg = Color.rgb(26, 26, 26)  // #1a1a1a dark charcoal (matches launcher icon)
     private val surface = Color.rgb(10, 8, 10)    // #0a080a near-black cards with red tint
     private val grey = Color.rgb(160, 160, 160)   // #A0A0A0 secondary text
     private val darkGrey = Color.rgb(90, 90, 90)  // unselected controls
-    private var ringAnimator: ValueAnimator? = null
+    private var splashAnimator: ValueAnimator? = null
+    private val splashHandler = Handler(Looper.getMainLooper())
+    private val splashRunnables = mutableListOf<Runnable>()
+    private val splashViews = mutableListOf<View>()
+    private var nativeIconView: View? = null
+    private var splashExitListenerActive = false
     private var typesAnimator: ValueAnimator? = null
     private var appMenu: PopupMenu? = null
 
@@ -73,9 +78,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
-        showLaunchSplash()
+        if (state == null) {
+            showStartupScreen()
+        } else {
+            showGenerator()
+        }
     }
 
     // ---------- helpers ----------
@@ -184,60 +191,259 @@ class MainActivity : Activity() {
         view.requestApplyInsets()
     }
 
-    // ---------- splash ----------
+    // ---------- startup screen (single splash, then generator) ----------
 
-    private fun showLaunchSplash() {
-        val splash = FrameLayout(this).apply { setBackgroundColor(bg) }
-        val content = column().apply { gravity = Gravity.CENTER }
+    private fun postSplash(delayMs: Long, block: () -> Unit) {
+        lateinit var r: Runnable
+        r = Runnable {
+            splashRunnables.remove(r)
+            block()
+        }
+        splashRunnables.add(r)
+        splashHandler.postDelayed(r, delayMs)
+    }
+
+    /**
+     * Positions the splash logo, title/tagline and footer around a shared icon
+     * centre so native and in-app rendering use identical coordinates.
+     * The red monogram occupies the middle 53.8% of the icon box height.
+     */
+    @Suppress("DEPRECATION")
+    private fun layoutSplashViews(
+        root: View,
+        logo: View,
+        textGroup: View,
+        footer: View,
+        centerX: Float,
+        centerY: Float,
+        iconSizePx: Int
+    ) {
+        val size = iconSizePx
+        logo.layoutParams = FrameLayout.LayoutParams(size, size).apply {
+            leftMargin = (centerX - size / 2f).roundToInt()
+            topMargin = (centerY - size / 2f).roundToInt()
+        }
+        val textW = min(root.width - dp(48), dp(340)).coerceAtLeast(dp(200))
+        val textH = dp(66)
+        val textTop = (centerY + size * 0.269f).roundToInt() + dp(30)
+        textGroup.layoutParams = FrameLayout.LayoutParams(textW, textH).apply {
+            leftMargin = (root.width - textW) / 2
+            topMargin = textTop
+        }
+        val footerH = dp(32)
+        val footerW = min(root.width - dp(48), dp(340)).coerceAtLeast(dp(200))
+        footer.layoutParams = FrameLayout.LayoutParams(footerW, footerH).apply {
+            leftMargin = (root.width - footerW) / 2
+            topMargin = root.height - footerH - dp(44) -
+                (root.rootWindowInsets?.systemWindowInsetBottom ?: 0)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun splashTargetCenterY(root: View, iconSizePx: Int): Float {
+        val insets = root.rootWindowInsets
+        val bottomInset = insets?.systemWindowInsetBottom ?: 0
+        val topInset = insets?.systemWindowInsetTop ?: 0
+        val footerTop = root.height - dp(32) - dp(44) - bottomInset
+        // Keep icon slightly above centre while balancing the whole lockup and avoiding footer overlap.
+        val maxCenterY = footerTop - dp(36) - dp(30) - iconSizePx * 0.269f
+        return min(root.height * 0.44f, maxCenterY).coerceAtLeast(topInset + iconSizePx * 0.45f)
+    }
+
+    private fun finishSplashToGenerator() {
+        if (!isFinishing && !isDestroyed) {
+            clearSplashResources(removeViews = false)
+            showGenerator(fadeIn = true)
+        }
+    }
+
+    private fun clearSplashResources(removeViews: Boolean) {
+        splashHandler.removeCallbacksAndMessages(null)
+        splashRunnables.clear()
+        splashAnimator?.cancel()
+        splashAnimator = null
+        splashViews.forEach { it.animate().cancel() }
+        nativeIconView?.animate()?.cancel()
+        nativeIconView = null
+        if (Build.VERSION.SDK_INT >= 31 && splashExitListenerActive) {
+            splashScreen.clearOnExitAnimationListener()
+            splashExitListenerActive = false
+        }
+        if (removeViews) {
+            splashViews.forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        }
+        splashViews.clear()
+    }
+
+    private fun startInAppSplashFade(
+        root: FrameLayout,
+        logo: ImageView,
+        textGroup: LinearLayout,
+        footer: TextView
+    ) {
+        val size = dp(192)
+        val cx = root.width / 2f
+        val cy = splashTargetCenterY(root, size)
+        layoutSplashViews(root, logo, textGroup, footer, cx, cy, size)
+
+        logo.alpha = 0f
+        textGroup.alpha = 0f
+        textGroup.translationY = dp(8).toFloat()
+        footer.alpha = 0f
+
+        logo.animate().alpha(1f).setDuration(380L)
+            .setInterpolator(DecelerateInterpolator()).start()
+        textGroup.animate().alpha(1f).translationY(0f)
+            .setStartDelay(80L).setDuration(340L)
+            .setInterpolator(DecelerateInterpolator()).start()
+        footer.animate().alpha(1f)
+            .setStartDelay(150L).setDuration(320L)
+            .setInterpolator(DecelerateInterpolator()).start()
+
+        postSplash(1850L) {
+            root.animate().alpha(0f).setDuration(200L)
+                .setInterpolator(LinearInterpolator()).start()
+        }
+        postSplash(2050L) { finishSplashToGenerator() }
+    }
+
+    private fun showStartupScreen() {
+        window.statusBarColor = splashBg
+        window.navigationBarColor = splashBg
+
+        val root = FrameLayout(this).apply { setBackgroundColor(splashBg) }
 
         val logo = ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            alpha = 0f
+            // Same adaptive drawable as native splash: pixel-identical logo and background.
+            setImageResource(R.mipmap.ic_splash)
+            scaleType = ImageView.ScaleType.FIT_XY
+            contentDescription = "Password Generator"
         }
-        content.addView(logo, params(dp(100), dp(100)))
+        root.addView(logo, FrameLayout.LayoutParams(0, 0))
 
-        val handler = Handler(Looper.getMainLooper())
-        val startTime = SystemClock.uptimeMillis()
-        val totalDuration = 1500L   // ms: total time splash is visible
-        val fadeDuration = 300L     // ms: fade in and fade out each
+        val textGroup = column().apply {
+            gravity = Gravity.CENTER
+            addView(
+                centered("Password Generator", 25, Color.WHITE, true).apply { letterSpacing = 0.02f },
+                params(-1, dp(36))
+            )
+            addGap(this, 6)
+            addView(
+                centered("Create Strong. Secure. Random.", 14, Color.rgb(182, 182, 190), false),
+                params(-1, dp(24))
+            )
+        }
+        root.addView(textGroup, FrameLayout.LayoutParams(dp(300), dp(66), Gravity.TOP))
 
-        // Fade in
-        val fadeIn = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = fadeDuration
-            addUpdateListener { anim ->
-                logo.alpha = anim.animatedValue as Float
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    // Hold at full opacity so total visibility is ~1.5s,
-                    // then fade out. Never blocks the main thread.
-                    val elapsed = SystemClock.uptimeMillis() - startTime
-                    val delay = maxOf(0L, totalDuration - elapsed - fadeDuration)
-                    val runnable = Runnable {
-                        if (!isFinishing && !isDestroyed) {
-                            val fadeOut = ValueAnimator.ofFloat(1f, 0f).apply {
-                                duration = fadeDuration
-                                addUpdateListener { a ->
-                                    logo.alpha = a.animatedValue as Float
+        val footer = centered("rEKANS Labs", 13, Color.rgb(156, 156, 166), true).apply {
+            letterSpacing = 0.1f
+        }
+        root.addView(footer, FrameLayout.LayoutParams(dp(300), dp(32), Gravity.BOTTOM))
+
+        splashViews.addAll(listOf(root, logo, textGroup, footer))
+        setContentView(root)
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            splashExitListenerActive = true
+            splashScreen.setOnExitAnimationListener { splashView ->
+                val iconView = splashView.iconView
+                val runHandoff = {
+                    if (!isFinishing && !isDestroyed && splashExitListenerActive) {
+                        if (iconView != null && iconView.width > 0 && root.width > 0 && root.height > 0) {
+                            val iconLoc = IntArray(2)
+                            val rootLoc = IntArray(2)
+                            iconView.getLocationInWindow(iconLoc)
+                            root.getLocationInWindow(rootLoc)
+                            val size = min(iconView.width, iconView.height)
+                            val nativeCx = iconLoc[0] - rootLoc[0] + size / 2f
+                            val nativeCy = iconLoc[1] - rootLoc[1] + size / 2f
+                            val targetCx = root.width / 2f
+                            val targetCy = splashTargetCenterY(root, size)
+
+                            // Place in-app logo at alpha=1 directly beneath the native icon.
+                            layoutSplashViews(root, logo, textGroup, footer, nativeCx, nativeCy, size)
+                            logo.alpha = 1f
+                            logo.translationX = 0f
+                            logo.translationY = 0f
+                            textGroup.alpha = 0f
+                            textGroup.translationY = dp(8).toFloat()
+                            footer.alpha = 0f
+                            nativeIconView = iconView
+                            nativeIconView?.translationX = 0f
+                            nativeIconView?.translationY = 0f
+
+                            val dx = targetCx - nativeCx
+                            val dy = targetCy - nativeCy
+
+                            // Single driver keeps native icon and in-app logo locked together.
+                            splashAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                                duration = 260L
+                                interpolator = DecelerateInterpolator()
+                                addUpdateListener { anim ->
+                                    val f = anim.animatedValue as Float
+                                    iconView.translationX = dx * f
+                                    iconView.translationY = dy * f
+                                    logo.translationX = dx * f
+                                    logo.translationY = dy * f
                                 }
-                                addListener(object : AnimatorListenerAdapter() {
-                                    override fun onAnimationEnd(animation: android.animation.Animator) {
-                                        if (!isFinishing && !isDestroyed) showWelcome()
-                                    }
-                                })
                                 start()
                             }
-                        }
-                    }
-                    handler.postDelayed(runnable, delay)
-                }
-            })
-            start()
-        }
 
-        splash.addView(content, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        setContentView(splash)
+                            textGroup.animate().alpha(1f).translationY(0f)
+                                .setStartDelay(80L).setDuration(300L)
+                                .setInterpolator(DecelerateInterpolator()).start()
+                            footer.animate().alpha(1f)
+                                .setStartDelay(150L).setDuration(300L)
+                                .setInterpolator(DecelerateInterpolator()).start()
+
+                            // Identical bitmaps over identical #1A1A1A at same position: lossless dissolve.
+                            postSplash(260L) {
+                                splashView.animate().alpha(0f).setDuration(120L)
+                                    .setInterpolator(LinearInterpolator()).start()
+                            }
+                            postSplash(380L) {
+                                splashView.remove()
+                                nativeIconView = null
+                                if (splashExitListenerActive) {
+                                    splashScreen.clearOnExitAnimationListener()
+                                    splashExitListenerActive = false
+                                }
+                            }
+                            postSplash(1850L) {
+                                root.animate().alpha(0f).setDuration(200L)
+                                    .setInterpolator(LinearInterpolator()).start()
+                            }
+                            postSplash(2050L) { finishSplashToGenerator() }
+                        } else {
+                            splashView.remove()
+                            if (splashExitListenerActive) {
+                                splashScreen.clearOnExitAnimationListener()
+                                splashExitListenerActive = false
+                            }
+                            startInAppSplashFade(root, logo, textGroup, footer)
+                        }
+                    } else {
+                        splashView.remove()
+                    }
+                }
+                if (iconView != null && iconView.width > 0 && root.width > 0 && root.height > 0) {
+                    runHandoff()
+                } else {
+                    splashView.post { runHandoff() }
+                }
+            }
+        } else {
+            root.post {
+                if (!isFinishing && !isDestroyed) {
+                    startInAppSplashFade(root, logo, textGroup, footer)
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        clearSplashResources(removeViews = true)
+        super.onDestroy()
     }
 
     // ---------- menu ----------
@@ -275,112 +481,6 @@ class MainActivity : Activity() {
         menu.show()
     }
 
-    // ---------- rotating ring ----------
-
-    private inner class BrokenRing(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var rotation = 0f
-
-        init {
-            paint.color = RED
-            paint.style = Paint.Style.FILL
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-            ringAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
-                duration = 1800
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = LinearInterpolator()
-                addUpdateListener { animation ->
-                    rotation = animation.animatedValue as Float
-                    invalidate()
-                }
-                start()
-            }
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val cx = width / 2f
-            val cy = height / 2f
-            val radius = minOf(cx, cy) * 0.78f
-            val count = 12
-            for (i in 0 until count) {
-                // Leave a gap in the circle; dots rotate around the logo.
-                if (i in 8..9) continue
-                val angle = Math.toRadians(
-                    (rotation + i * 360f / count).toDouble()
-                )
-                val x = cx + (Math.cos(angle) * radius).toFloat()
-                val y = cy + (Math.sin(angle) * radius).toFloat()
-                val dot = if (i % 3 == 0) dp(3).toFloat() else dp(2).toFloat()
-                paint.alpha = 90 + (i * 13) % 166
-                canvas.drawCircle(x, y, dot, paint)
-            }
-        }
-
-        override fun onDetachedFromWindow() {
-            ringAnimator?.cancel()
-            ringAnimator = null
-            super.onDetachedFromWindow()
-        }
-    }
-
-    // ---------- welcome ----------
-
-    private fun showWelcome() {
-        val root = column().apply {
-            setBackgroundColor(bg)
-            setPadding(dp(20), dp(16), dp(20), dp(8))
-        }
-        applySystemBarInsets(root, intArrayOf(dp(20), dp(16), dp(20), dp(8)))
-
-        val middle = FrameLayout(this)
-        val content = column().apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(4), 0, dp(4))
-        }
-
-        val logoFrame = FrameLayout(this)
-        logoFrame.addView(
-            BrokenRing(this),
-            FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER)
-        )
-        val logo = ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-        logoFrame.addView(logo, FrameLayout.LayoutParams(dp(88), dp(88), Gravity.CENTER))
-        content.addView(logoFrame, params(-1, dp(124)))
-
-        content.addView(centered("Password Generator", 25, Color.WHITE, true), params(-1, dp(40)))
-        addGap(content, 2)
-        content.addView(
-            centered(
-                "Welcome! Create strong passwords in seconds to help protect your online accounts.",
-                14, Color.LTGRAY, false
-            ),
-            params(-1, dp(52))
-        )
-        content.addView(
-            centered("Simple. Secure. Private.", 15, RED, true),
-            params(-1, dp(26))
-        )
-        addGap(content, 10)
-
-        val start = button("GET STARTED   \u2192", true)
-        content.addView(start, params(-1, dp(50)))
-        start.setOnClickListener { showGenerator() }
-
-        middle.addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
-        root.addView(middle, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        root.addView(
-            centered("PRIVATE BY rEKANS", 12, Color.GRAY, true),
-            LinearLayout.LayoutParams(-1, dp(36))
-        )
-
-        setContentView(root)
-    }
-
     // ---------- generator (compact, single screen) ----------
 
     /**
@@ -392,7 +492,9 @@ class MainActivity : Activity() {
 
     private fun v(value: Number): Int = (dp(value) * vScale).toInt()
 
-    private fun showGenerator() {
+    private fun showGenerator(fadeIn: Boolean = false) {
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
         val metrics = resources.displayMetrics
         val heightDp = metrics.heightPixels / metrics.density
         // Leave room for status + navigation bars when estimating the budget.
@@ -576,8 +678,14 @@ class MainActivity : Activity() {
         root.addView(generate, params(-1, v(54)))
         generate.setOnClickListener { generatePassword() }
 
+        if (fadeIn) {
+            root.alpha = 0f
+        }
         setContentView(root)
         updateTheme()
+        if (fadeIn) {
+            root.animate().alpha(1f).setDuration(220L).setInterpolator(LinearInterpolator()).start()
+        }
     }
 
     private fun updateTheme() {
