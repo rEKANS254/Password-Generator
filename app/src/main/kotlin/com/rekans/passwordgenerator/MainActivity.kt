@@ -24,7 +24,6 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
@@ -43,12 +42,9 @@ class MainActivity : Activity() {
     private val RED = Color.rgb(232, 23, 77)      // #E8174D primary red
     private val BORDER = Color.rgb(232, 23, 77)   // #E8174D card borders
     private val bg = Color.rgb(14, 5, 5)          // #0e0505 deep dark red-black
-    private val splashBg = Color.rgb(21, 21, 21)  // #151515 dark charcoal
     private val surface = Color.rgb(10, 8, 10)    // #0a080a near-black cards with red tint
     private val grey = Color.rgb(160, 160, 160)   // #A0A0A0 secondary text
     private val darkGrey = Color.rgb(90, 90, 90)  // unselected controls
-    private var splashRoot: View? = null
-    private var nativeSplashView: View? = null
     private var typesAnimator: ValueAnimator? = null
     private var appMenu: PopupMenu? = null
 
@@ -69,11 +65,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        if (state == null) {
-            showStartupScreen()
-        } else {
-            showGenerator()
-        }
+        showGenerator()
     }
 
     // ---------- helpers ----------
@@ -180,126 +172,6 @@ class MainActivity : Activity() {
             insets
         }
         view.requestApplyInsets()
-    }
-
-    // ---------- splash screen (native launch screen + minimal dark splash) ----------
-
-    private fun finishSplashToGenerator() {
-        if (!isFinishing && !isDestroyed && splashRoot != null) {
-            clearSplashResources(removeViews = false)
-            showGenerator(fadeIn = true)
-        }
-    }
-
-    private fun clearSplashResources(removeViews: Boolean) {
-        splashRoot?.let { root ->
-            root.animate().cancel()
-            if (root is ViewGroup) {
-                for (i in 0 until root.childCount) {
-                    root.getChildAt(i).animate().cancel()
-                }
-            }
-            if (removeViews) {
-                (root.parent as? ViewGroup)?.removeView(root)
-            }
-        }
-        splashRoot = null
-        if (removeViews) {
-            nativeSplashView?.let { (it.parent as? ViewGroup)?.removeView(it) }
-            nativeSplashView = null
-        }
-    }
-
-    private fun showStartupScreen() {
-        window.statusBarColor = splashBg
-        window.navigationBarColor = splashBg
-
-        val root = FrameLayout(this).apply { setBackgroundColor(splashBg) }
-
-        val logo = ImageView(this).apply {
-            setImageResource(R.drawable.splash_logo)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = false
-            contentDescription = "Password Generator"
-        }
-        val title = centered("Password Generator", 20, Color.WHITE, true)
-        val tagline = centered(
-            "Create Strong. Secure. Random.", 13, Color.rgb(180, 180, 180), false
-        )
-
-        // Logo, title and tagline grouped tightly around the vertical centre.
-        val group = column().apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(logo, LinearLayout.LayoutParams(dp(88), dp(88)))
-            addGap(this, 16)
-            addView(title, params(-2, dp(28)))
-            addGap(this, 6)
-            addView(tagline, params(-2, -2))
-        }
-        root.addView(
-            group,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            )
-        )
-
-        // Branding centred near the bottom, lifted clear of navigation insets.
-        val branding = centered("rEKANS Labs", 13, Color.rgb(120, 120, 120), false)
-        root.addView(
-            branding,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply { bottomMargin = dp(28) }
-        )
-
-        // Respect status and navigation system bars (Android 15+ edge-to-edge included).
-        applySystemBarInsets(root, intArrayOf(dp(24), 0, dp(24), 0))
-
-        splashRoot = root
-        setContentView(root)
-
-        // Hand off Android's native launch screen (API 31+) with a quick fade, no hold.
-        if (Build.VERSION.SDK_INT >= 31) {
-            splashScreen.setOnExitAnimationListener { splashView ->
-                nativeSplashView = splashView
-                splashView.animate()
-                    .alpha(0f)
-                    .setDuration(180L)
-                    .setInterpolator(LinearInterpolator())
-                    .withEndAction {
-                        splashView.remove()
-                        if (nativeSplashView === splashView) nativeSplashView = null
-                    }
-                    .start()
-            }
-        }
-
-        group.alpha = 0f
-        branding.alpha = 0f
-        root.post {
-            if (!isFinishing && !isDestroyed && splashRoot === root) {
-                branding.animate()
-                    .alpha(1f)
-                    .setDuration(180L)
-                    .setInterpolator(LinearInterpolator())
-                    .start()
-                group.animate()
-                    .alpha(1f)
-                    .setDuration(180L)
-                    .setInterpolator(LinearInterpolator())
-                    .withEndAction { finishSplashToGenerator() }
-                    .start()
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        clearSplashResources(removeViews = true)
-        super.onDestroy()
     }
 
     // ---------- menu ----------

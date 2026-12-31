@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/splashRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/splash_background">
+
+    <!-- Soft red lighting centred on the logo; fades in on reveal. -->
+    <View
+        android:id="@+id/splashGlow"
+        android:layout_width="220dp"
+        android:layout_height="220dp"
+        android:layout_gravity="center"
+        android:layout_marginBottom="70dp"
+        android:alpha="0"
+        android:background="@drawable/pg_splash_glow" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:layout_width="96dp"
+            android:layout_height="73dp"
+            android:layout_gravity="center_horizontal">
+
+            <com.rekans.passwordgenerator.SplashLogoRevealView
+                android:id="@+id/splashReveal"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <ImageView
+                android:id="@+id/splashIcon"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:alpha="0"
+                android:contentDescription="Password Generator"
+                android:scaleType="fitCenter"
+                android:src="@drawable/pg_splash_mark" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/splashTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:alpha="0"
+            android:fontFamily="sans"
+            android:letterSpacing="0.02"
+            android:text="Password Generator"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/splashTagline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:alpha="0"
+            android:fontFamily="sans"
+            android:text="Create Strong. Secure. Random."
+            android:textColor="#B3B3B3"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/splashBranding"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="28dp"
+        android:alpha="0"
+        android:fontFamily="sans"
+        android:letterSpacing="0.04"
+        android:text="rEKANS Labs"
+        android:textColor="#7A7A7A"
+        android:textSize="12sp" />
+
+</FrameLayout>

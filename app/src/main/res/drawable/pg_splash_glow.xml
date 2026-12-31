@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Soft radial red lighting behind the splash logo; vector-only, no bitmaps. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="50%"
+        android:startColor="#2EE8174D"
+        android:centerColor="#14E8174D"
+        android:endColor="#00151515" />
+</shape>
