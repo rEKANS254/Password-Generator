@@ -28,8 +28,8 @@ class SplashActivity : Activity() {
 
     companion object {
         private const val KEY_REMAINING_MS = "pg_splash_remaining_ms"
-        private const val SPLASH_DURATION_MS = 1700L
-        private const val WAVE_DURATION_MS = 680L
+        private const val SPLASH_DURATION_MS = 5000L
+        private const val WAVE_DURATION_MS = 800L
     }
 
     private val handler = Handler(Looper.getMainLooper())
